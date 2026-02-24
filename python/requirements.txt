@@ -1,0 +1,11 @@
+fastapi
+uvicorn
+sqlalchemy
+python-dotenv
+pydantic
+psycopg2-binary
+openai-agents
+# Add other dependencies if needed
+passlib[bcrypt]
+python-jose[cryptography]
+bcrypt
