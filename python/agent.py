@@ -1,10 +1,10 @@
 import os
 from dotenv import load_dotenv
-from agents.agent import Agent, function_tool
-from agents.run import Runner
+from agents import Agent, function_tool
+from agents import Runner
 load_dotenv()
 import requests
-from agents.run import RunContextWrapper
+from agents import RunContextWrapper
 from pydantic import BaseModel
 from service import get_all_products
 from models import Order
@@ -55,7 +55,12 @@ def get_product():
         products = response  
         output = ""
         for p in products:
-            output += f"name: {p.name} | description: {p.description} | price: ${p.price} | category: {p.category} | product_id: {p.id}\n"
+            image_url = p.image_url or ""
+            output += (
+                f"name: {p.name} | description: {p.description or ''} | price: ${p.price} | category: {p.category} "
+                f"| product_id: {p.id}\n"
+                f"IMAGE_URL: {image_url}\n"
+            )
         return output
     except Exception as e:
         return f"Error: {e}"
@@ -75,6 +80,12 @@ Product Discovery Logic:
 When a user asks about products, you must use the get_product tool.
 
 Do not dump the entire catalog. Display only 3 to 4 relevant products at a time.
+When you list products, include a line for each product using this exact format:
+IMAGE_URL: <product_image_url>
+This is required so the frontend can display product images alongside your text.
+Do not wrap IMAGE_URL in markdown (no `** **`). Output it exactly as:
+`IMAGE_URL: <url>`
+with no other text on the same line.
 
 Always follow up by asking the user for their specific preferences (e.g., "What specific style or category are you looking for?") to narrow down the search.
 

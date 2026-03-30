@@ -80,11 +80,15 @@ class CheckoutRequest(BaseModel):
     phone: str
     address: str
 class MessageCreate(BaseModel):
-    
-    message: str
+    # Optional text + optional image data URL. At least one should be provided.
+    message: str | None = None
+    # Expected format: data:<mime>;base64,<base64 string>
+    image: str | None = None
     
 
 class MessageResponse(BaseModel):
     message: str
+    # Optional list of product image URLs the frontend should display.
+    image_urls: list[str] = []
     class Config:
         from_attributes = True

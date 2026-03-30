@@ -1,14 +1,17 @@
 import { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
-import { Send, X, Bot, User } from 'lucide-react';
+import { Send, X, Bot, User, Image as ImageIcon } from 'lucide-react';
 
 const ChatWidget = ({ isOpen, onClose }) => {
     const [messages, setMessages] = useState([
         { role: 'assistant', content: 'Hello! I am your AI assistant. How can I help you today?' }
     ]);
     const [input, setInput] = useState('');
+    const [imageDataUrl, setImageDataUrl] = useState(null);
+    const [imageFileName, setImageFileName] = useState('');
     const [loading, setLoading] = useState(false);
     const messagesEndRef = useRef(null);
+    const fileInputRef = useRef(null);
 
     const scrollToBottom = () => {
         messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -20,24 +23,61 @@ const ChatWidget = ({ isOpen, onClose }) => {
         }
     }, [messages, isOpen]);
 
-    const sendMessage = async () => {
-        if (!input.trim()) return;
+    const handleImageChange = (e) => {
+        const file = e.target.files?.[0];
+        if (!file) {
+            setImageDataUrl(null);
+            setImageFileName('');
+            return;
+        }
 
-        const userMessage = { role: 'user', content: input };
+        const reader = new FileReader();
+        reader.onloadend = () => {
+            setImageDataUrl(reader.result);
+            setImageFileName(file.name);
+        };
+        reader.readAsDataURL(file);
+    };
+
+    const clearImage = () => {
+        setImageDataUrl(null);
+        setImageFileName('');
+        if (fileInputRef.current) fileInputRef.current.value = '';
+    };
+
+    const sendMessage = async () => {
+        const trimmed = input.trim();
+        if (!trimmed && !imageDataUrl) return;
+
+        const selectedImage = imageDataUrl;
+        const userContent = trimmed ? trimmed : '[Image]';
+        const userMessage = { role: 'user', content: userContent, imagePreview: selectedImage };
+
         setMessages(prev => [...prev, userMessage]);
         setInput('');
+        setImageDataUrl(null);
+        setImageFileName('');
+        if (fileInputRef.current) fileInputRef.current.value = '';
         setLoading(true);
 
         try {
-            const response = await axios.post('http://localhost:8000/chat/', {
-                message: input
-            }, {
+            const payload = {};
+            if (trimmed) payload.message = trimmed;
+            if (selectedImage) payload.image = selectedImage;
+
+            const response = await axios.post('http://localhost:8000/chat/', payload, {
                 headers: {
                     Authorization: `Bearer ${localStorage.getItem('token')}`
                 }
             });
 
-            const botMessage = { role: 'assistant', content: response.data.message };
+            const botMessage = {
+                role: 'assistant',
+                content: response.data.message,
+                imageUrls: response.data.image_urls || []
+            };
+            console.log(response.data);
+            console.log(botMessage.content);
             setMessages(prev => [...prev, botMessage]);
         } catch (error) {
             console.error("Error sending message:", error);
@@ -76,6 +116,25 @@ const ChatWidget = ({ isOpen, onClose }) => {
                                 {msg.role === 'assistant' ? <Bot size={12} /> : <User size={12} />}
                                 <span>{msg.role === 'user' ? 'You' : 'Agent'}</span>
                             </div>
+                            {msg.imagePreview && (
+                                <img
+                                    src={msg.imagePreview}
+                                    alt="Uploaded"
+                                    className="max-w-full max-h-56 object-contain rounded-lg border border-white/20 mb-2"
+                                />
+                            )}
+                            {msg.imageUrls && msg.imageUrls.length > 0 && (
+                                <div className="mt-2 grid grid-cols-2 gap-2">
+                                    {msg.imageUrls.map((url, i) => (
+                                        <img
+                                            key={`${url}-${i}`}
+                                            src={url}
+                                            alt="Product"
+                                            className="w-full h-28 object-cover rounded-lg border border-white/20"
+                                        />
+                                    ))}
+                                </div>
+                            )}
                             <p className="whitespace-pre-wrap text-sm leading-relaxed">{msg.content}</p>
                         </div>
                     </div>
@@ -92,23 +151,64 @@ const ChatWidget = ({ isOpen, onClose }) => {
             </div>
 
             {/* Input */}
-            <div className="p-4 bg-gray-900 border-t border-gray-800 flex gap-2">
-                <input
-                    type="text"
-                    value={input}
-                    onChange={(e) => setInput(e.target.value)}
-                    onKeyDown={(e) => e.key === 'Enter' && sendMessage()}
-                    placeholder="Ask me anything..."
-                    className="flex-1 bg-gray-800 text-white rounded-xl px-4 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 border border-gray-700 placeholder-gray-500"
-                    disabled={loading}
-                />
-                <button
-                    onClick={sendMessage}
-                    disabled={loading || !input.trim()}
-                    className="bg-blue-600 hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed text-white p-2 rounded-xl transition-all active:scale-95"
-                >
-                    <Send size={20} />
-                </button>
+            <div className="p-4 bg-gray-900 border-t border-gray-800 flex flex-col gap-2">
+                {imageDataUrl && (
+                    <div className="flex items-center gap-3">
+                        <img
+                            src={imageDataUrl}
+                            alt="Preview"
+                            className="w-16 h-16 object-cover rounded-lg border border-gray-700"
+                        />
+                        <div className="flex-1 min-w-0">
+                            <p className="text-xs text-gray-300 truncate">{imageFileName || 'Selected image'}</p>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={clearImage}
+                            className="bg-gray-800 hover:bg-gray-700 text-white p-2 rounded-xl transition-colors border border-gray-700"
+                            disabled={loading}
+                            title="Remove image"
+                        >
+                            <X size={16} />
+                        </button>
+                    </div>
+                )}
+
+                <div className="flex gap-2">
+                    <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept="image/*"
+                        onChange={handleImageChange}
+                        disabled={loading}
+                        className="hidden"
+                        id="chat-image-input"
+                    />
+                    <label
+                        htmlFor="chat-image-input"
+                        className="flex items-center justify-center bg-gray-800 hover:bg-gray-700 disabled:opacity-50 disabled:cursor-not-allowed text-white p-2 rounded-xl transition-colors border border-gray-700 cursor-pointer"
+                        title="Upload image"
+                    >
+                        <ImageIcon size={20} />
+                    </label>
+
+                    <input
+                        type="text"
+                        value={input}
+                        onChange={(e) => setInput(e.target.value)}
+                        onKeyDown={(e) => e.key === 'Enter' && sendMessage()}
+                        placeholder="Ask me anything..."
+                        className="flex-1 bg-gray-800 text-white rounded-xl px-4 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 border border-gray-700 placeholder-gray-500"
+                        disabled={loading}
+                    />
+                    <button
+                        onClick={sendMessage}
+                        disabled={loading || (!input.trim() && !imageDataUrl)}
+                        className="bg-blue-600 hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed text-white p-2 rounded-xl transition-all active:scale-95"
+                    >
+                        <Send size={20} />
+                    </button>
+                </div>
             </div>
         </div>
     );
